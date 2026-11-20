@@ -319,8 +319,10 @@ function handle_(b) {
         if (!boss && !isHR_(me) && !isPM_(me) && !isMaster_(me)) return deny_();
         return peopleData_(me);
       case 'markP':
-        if (!director && !isHR_(me) && !isPM_(me) && !isMaster_(me)) return deny_();
-        markP_(me, b.a); return peopleData_(me);
+        if (!director && !isHR_(me) && !isPM_(me) && !isMaster_(me) && !isCrewLead_(me)) return deny_();
+        markP_(me, b.a); return b.from === 'my' ? myData_(me) : peopleData_(me);
+      case 'crewSet':
+        crewSet_(me, b.members, b.leader); return b.from === 'my' ? myData_(me) : peopleData_(me);
       case 'my': return myData_(me);
       case 'meals':
         if (!isCook_(me) && !boss && !isHR_(me) && !isPM_(me) && !isMaster_(me)) return deny_();
@@ -1424,14 +1426,71 @@ function peopleData_(me) {
     tasks: tasks.filter(function (x) { return x.due >= tlim && (names[x.to] || x.from === me.name); }).reverse(),
     cfg: payroll ? payCfg_() : null,
     adv: payroll ? loanList_().filter(function (l) { return l.type === 'Урьдчилгаа'; }) : null,
+    crew: (function () { var m = crewMap_(), o = {}; for (var k in m) if (names[k] || names[m[k]]) o[k] = m[k]; return o; })(), crewMax: CREW_MAX,
+    canCrew: isDir_(me) || isPM_(me),
     canMark: isDir_(me) || isHR_(me) || isPM_(me) || isMaster_(me), canTask: isDir_(me) || isPM_(me) || isMaster_(me), canLeave: isBoss_(me) || isPM_(me), payroll: payroll
   };
+}
+/* ---------- Ирц бүртгэгч (10-ын систем) ----------
+ * Ирцийн бүтэц: A Ажилтан | B Бүртгэгч | C Оноосон | D Огноо
+ * Ажилтан бүр нэг бүртгэгчтэй (ахлагч). Ахлагч өөрт оноосон хүмүүсийнхээ ирцийг тэмдэглэнэ.
+ * Оноох: Захирал хэнийг ч, Төслийн удирдагч өөрийн төслийн хүмүүсийг, ахлагч өөрийн доорх хүмүүсийг (доод ахлагчид шилжүүлж болно).
+ * Нэг ахлагчид CREW_MAX (10) хүн байхыг зөвлөнө — хатуу хязгаар биш.
+ */
+var CREW_MAX = 10;
+function crewSheet_() { return ensureSheet_('Ирцийн бүтэц', ['Ажилтан', 'Бүртгэгч', 'Оноосон', 'Огноо']); }
+function crewMap_() {
+  var act = {}, m = {}; activeUsers_().forEach(function (u) { act[u.name] = 1; });
+  rowsOf_(crewSheet_(), 4).forEach(function (r) { var a = String(r[0]).trim(), b = String(r[1] || '').trim(); if (act[a] && act[b] && a !== b) m[a] = b; });
+  return m;
+}
+function crewKids_(m, lead) { return Object.keys(m).filter(function (n) { return m[n] === lead; }); }
+function crewBelow_(m, lead) { // бүх доод хүмүүс (дугуйралтаас хамгаалсан)
+  var out = {}, q = [lead];
+  while (q.length) { var x = q.shift(); crewKids_(m, x).forEach(function (k) { if (!out[k] && k !== lead) { out[k] = 1; q.push(k); } }); }
+  return out;
+}
+function isCrewLead_(me) { var m = crewMap_(); return Object.keys(m).some(function (n) { return m[n] === me.name; }); }
+function crewSet_(me, members, leader) {
+  members = (members || []).map(function (x) { return String(x || '').trim(); }).filter(function (x) { return x; });
+  leader = String(leader || '').trim();
+  if (!members.length) throw new Error('Хүнээ сонгоно уу');
+  var m = crewMap_(), act = {}; activeUsers_().forEach(function (u) { act[u.name] = u; });
+  if (leader && !act[leader]) throw new Error('Ахлагч олдсонгүй');
+  var vis = {}; if (isPM_(me)) visiblePeople_(me).forEach(function (u) { vis[u.name] = 1; });
+  var below = crewBelow_(m, me.name);
+  members.forEach(function (n) {
+    if (!act[n]) throw new Error(n + ' олдсонгүй');
+    if (n === leader) throw new Error('Хүн өөрийнхөө ирцийг бүртгэхгүй');
+    if (isDir_(me)) return;
+    if (isPM_(me)) { if (!vis[n] || (leader && !vis[leader])) throw new Error(n + ': таны төслийн хүн биш байна'); return; }
+    if (!below[n]) throw new Error(n + ' таны багт байхгүй байна');
+    if (!leader) throw new Error('Ахлагч сонгоно уу');
+    if (leader !== me.name && !below[leader]) throw new Error('Зөвхөн өөрийн багийн хүнийг ахлагч болгоно');
+  });
+  if (!isDir_(me) && !isPM_(me) && members.indexOf(me.name) >= 0) throw new Error('Өөрийгөө шилжүүлэх боломжгүй');
+  members.forEach(function (n) { m[n] = leader; });
+  members.forEach(function (n) { // дугуйрал шалгах: ахлагчаас дээш явахад тухайн хүн гарч ирж болохгүй
+    var x = leader, k = 0;
+    while (x && k++ < 500) { if (x === n) throw new Error(n + ' нь ' + leader + '-ын дээд ахлагч тул түүнд оноох боломжгүй'); x = m[x]; }
+  });
+  var lock = LockService.getScriptLock(); lock.waitLock(20000);
+  try {
+    var sh = crewSheet_(), v = sh.getDataRange().getValues(), idx = {};
+    for (var i = 1; i < v.length; i++) idx[String(v[i][0]).trim()] = i;
+    for (var j = v.length - 1; j >= 1; j--) if (members.indexOf(String(v[j][0]).trim()) >= 0 && !leader) sh.deleteRow(j + 1);
+    if (leader) members.forEach(function (n) {
+      var row = [n, leader, me.name, new Date()];
+      if (idx[n] != null) sh.getRange(idx[n] + 1, 1, 1, 4).setValues([row]); else sh.appendRow(row);
+    });
+  } finally { lock.releaseLock(); }
 }
 function markP_(me, a) {
   if (!/^\d{4}-\d{2}-\d{2}$/.test(String(a.date))) throw new Error('Огноо буруу');
   if (a.date > ymd_(new Date())) throw new Error('Ирээдүйн өдрийг тэмдэглэх боломжгүй');
   if (a.status && PST.indexOf(a.status) < 0) throw new Error('Буруу төлөв');
-  if (!visiblePeople_(me).some(function (u) { return u.name === a.name; })) throw new Error('Энэ ажилтныг тэмдэглэх эрхгүй');
+  var mgr = isDir_(me) || isHR_(me) || isPM_(me) || isMaster_(me);
+  if (!(mgr && visiblePeople_(me).some(function (u) { return u.name === a.name; })) && crewMap_()[a.name] !== me.name) throw new Error('Энэ ажилтныг тэмдэглэх эрхгүй');
   var lock = LockService.getScriptLock(); lock.waitLock(20000);
   try {
     var sh = patSheet_(), v = sh.getDataRange().getValues(), idx = -1;
@@ -1454,7 +1513,22 @@ function myData_(me) {
     tasks: tasks.filter(function (x) { return x.to === me.name; }).reverse().slice(0, 100),
     leaves: leaves_().filter(function (l) { return l.by === me.name; }).reverse().slice(0, 50),
     rating: rating_(tasks, me.name),
+    crew: myCrew_(me),
     loans: loanList_().filter(function (l) { return l.party === me.name && l.type !== 'Авсан'; }).map(function (l) { return { type: l.type, amount: l.amount, date: l.date, bal: l.bal, months: l.months, txs: l.txs }; })
+  };
+}
+function myCrew_(me) {
+  var m = crewMap_(), kids = crewKids_(m, me.name);
+  if (!kids.length) return null;
+  var below = crewBelow_(m, me.name), all = Object.keys(below), by = {};
+  activeUsers_().forEach(function (u) { by[u.name] = u; });
+  var lim = ymd_(new Date(Date.now() - 62 * 864e5));
+  var info = function (n) { var u = by[n] || {}; return { name: n, position: u.position || u.role || '', lead: m[n], n: crewKids_(m, n).length }; };
+  return {
+    max: CREW_MAX, leader: m[me.name] || '',
+    members: kids.map(info).sort(function (a, b) { return a.name.localeCompare(b.name, undefined, { numeric: true }); }),
+    below: all.filter(function (n) { return kids.indexOf(n) < 0; }).map(info),
+    att: pats_().filter(function (a) { return below[a.name] && a.date >= lim; }).map(function (a) { return [a.date, a.name, a.status, a.drunk ? 1 : 0, a.by, a.note]; })
   };
 }
 function hrBadge_(me) {
@@ -1462,6 +1536,10 @@ function hrBadge_(me) {
   var mt = tasks_().filter(function (x) { return x.to === me.name; });
   out.newTasks = mt.filter(function (x) { return x.status === TST.NEW; }).length;
   out.dueTasks = mt.filter(function (x) { return x.status === TST.ACK && x.due <= t; }).length;
+  try {
+    var cm = crewMap_(), kids = crewKids_(cm, me.name);
+    if (kids.length) { var dn = {}; pats_().forEach(function (a) { if (a.date === t) dn[a.name] = 1; }); out.crewLeft = kids.filter(function (n) { return !dn[n]; }).length; }
+  } catch (e) {}
   if (isBoss_(me) || isPM_(me)) {
     var names = {}; visiblePeople_(me).forEach(function (u) { names[u.name] = 1; });
     out.leaves = leaves_().filter(function (l) { return l.status === 'Хүлээгдэж буй' && names[l.by]; }).length;
