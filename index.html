@@ -164,6 +164,9 @@ table.tx tr.tot td{font-weight:600;border-bottom:none;border-top:1px solid var(-
 .confetti span{position:absolute;top:-30px;font-size:22px;animation:fall 2.8s ease-in infinite}
 @keyframes fall{0%{transform:translateY(0) rotate(0)}100%{transform:translateY(420px) rotate(320deg);opacity:0}}
 @media (prefers-reduced-motion:reduce){.mealart .stm path{animation:none;opacity:.8}.confetti{display:none}}
+.arow{padding:10px 12px}.arow .ln{display:flex;align-items:center;gap:8px}.arow .nm{flex:1;min-width:0;display:flex;flex-direction:column}.arow .nm b{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.arow .okb{flex:none;min-width:56px;height:44px;font-size:20px;padding:0 10px;border-radius:12px}.arow .okb[aria-pressed="true"]{background:var(--ok-soft);border-color:var(--ok);color:var(--ok)}
+.arow .mob{flex:none;width:44px;height:44px;padding:0;font-size:20px;border-radius:12px}.arow.todo{border-left:4px solid var(--brand-o)}
 .pattc{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:5px;margin-top:4px}
 .pattc button{flex-direction:column;gap:1px;padding:6px 2px;font-size:11.5px;line-height:1.15;border-radius:9px;min-width:0}
 .pattc button span{font-size:16px}
@@ -276,7 +279,7 @@ const isGAS=!!(window.google&&google.script&&google.script.run);
 const MODE=isGAS?"gas":API_URL?"http":"demo";
 const store={get(k){try{return JSON.parse(localStorage.getItem(k))}catch(e){return null}},set(k,v){try{localStorage.setItem(k,JSON.stringify(v))}catch(e){}},del(k){try{localStorage.removeItem(k)}catch(e){}}};
 
-const fresh=()=>({user:store.get("aas_user"),meta:null,reqs:[],dash:null,users:null,tab:null,draft:null,detail:null,lastPending:null,dp:null,edit:null,editPhotos:null,uedit:null,delAsk:null,photo:null,incEdit:null,incPhoto:null,incDel:null,pinChange:false,projDel:null,projForce:null,projForceMsg:null,reqDel:null,eqForce:null,eqForceMsg:null,fuel:null,fp:null,feq:null,eqEdit:null,eqPhoto:null,ff:null,fPhoto:null,fDel:null,eqDel:null,fview:null,ad:null,rm:null,hab:null,hview:null,habEdit:null,habRep:null,habPhoto:null,habDel:null,habBadge:null,habPopped:false,hfilter:null,ppl:null,pview:null,pd:null,pproj:null,pdet:null,pm:null,pm2:null,mym:null,my:null,tc:null,tDel:null,wed:null,cfgEd:false,lvd:null,hrBadge:null,meals:null,mf:null,mlPhoto:null,mDel:null,mm:null,payPhoto:null,as:null,aed:null,aopen:null,aview:null,acat:null,aq:"",aPhoto:null,aDoc:null,aDel:null,cd:null,cfOpen:false,cfx:null});
+const fresh=()=>({user:store.get("aas_user"),meta:null,reqs:[],dash:null,users:null,tab:null,draft:null,detail:null,lastPending:null,dp:null,edit:null,editPhotos:null,uedit:null,delAsk:null,photo:null,incEdit:null,incPhoto:null,incDel:null,pinChange:false,projDel:null,projForce:null,projForceMsg:null,reqDel:null,eqForce:null,eqForceMsg:null,fuel:null,fp:null,feq:null,eqEdit:null,eqPhoto:null,ff:null,fPhoto:null,fDel:null,eqDel:null,fview:null,ad:null,rm:null,hab:null,hview:null,habEdit:null,habRep:null,habPhoto:null,habDel:null,habBadge:null,habPopped:false,hfilter:null,ppl:null,pview:null,pd:null,pproj:null,pdet:null,pm:null,pm2:null,mym:null,my:null,tc:null,tDel:null,wed:null,cfgEd:false,lvd:null,hrBadge:null,meals:null,mf:null,mlPhoto:null,mDel:null,mm:null,payPhoto:null,as:null,aed:null,aopen:null,aview:null,acat:null,aq:"",aPhoto:null,aDoc:null,aDel:null,cd:null,cfOpen:false,cfx:null,cx:null,allAsk:null,lvOpen:false});
 let S=fresh();
 const IDLE=5*60e3; const actGet=()=>{ try{ return +localStorage.getItem("aas_act")||0; }catch(e){ return 0; } }; let lastAct=actGet()||Date.now(), actSaved=0;
 if(S.user&&MODE!=="demo"&&Date.now()-lastAct>IDLE){ store.del("aas_user"); S.user=null; S.idleOut=true; }
@@ -606,21 +609,22 @@ function setTabs(){
   if(!S.user||S.user.mustChange){ $("#tabs").hidden=true; return; }
   const pend=S.reqs.filter(r=>r.status===ST.WAIT).length, topay=S.reqs.filter(r=>r.status===ST.OK).length;
   const hb=(S.habBadge?.unread||0)+(habMgr()?(S.habBadge?.newReports||0):0), HT=["hab","⛑","ХАБЭА",hb];
-  const NEW=S.canReq===false?[]:[["new","＋","Шинэ хүсэлт",0]], MINE=["mine","☰","Миний хүсэлт",0], pmPend=S.reqs.filter(r=>r.status===ST.WAIT&&r.by!==S.user.name).length;
-  const GR=["sched","📊","График",0], hrb=S.hrBadge||{}, myN=(hrb.newTasks||0)+(hrb.dueTasks||0)+(hrb.crewLeft||0), PT=["people","👥","Хүмүүс",hrb.leaves||0], ME=["me","👤","Би",myN], AS=["assets","🏷","Хөрөнгө",0];
-  const T=isBoss()?[["dash","▦","Төсөл",0],GR,["wait","⏳","Хүсэлт",pend+topay],["fuel",GRADER,"Техник",S.rentNew||0],AS,PT,HT,...(MODE!=="demo"&&canLetter()?[["letter","📄","Албан бичиг",0]]:[]),["set","⚙","Тохиргоо",0]]
-          :isAdmin()?[["set","⚙","Хэрэглэгчид",0],GR,HT,AS,ME]
-          :isCook()?[["kitchen","🍲","Гал тогоо",0],...NEW,MINE,GR,HT,AS,ME]
-          :isPM()?[PT,["all","☰","Төслийн хүсэлт",0],...(S.pmFin?[["dash","▦","Төсөл",0]]:[]),GR,["fuel",GRADER,"Техник",0],...NEW,MINE,HT,AS,ME]
-          :(isHR()||isMaster())?[PT,GR,...NEW,MINE,HT,AS,ME]
-          :isHab()?[HT,GR,...NEW,MINE,AS,ME]
-          :(isMech()||isStore()||isOper())?[["fuel",GRADER,"Техник",0],...NEW,MINE,GR,HT,AS,ME]
-          :isEng()?[GR,...NEW,MINE,HT,AS,ME]
-                  :[...NEW,MINE,GR,HT,AS,ME];
-  const cur=isBoss()&&["pay","all"].includes(S.tab)?"wait":S.tab;
-  if(S.tab==="new"&&isBoss()){} else if(!cur||!T.some(t=>t[0]===cur)) S.tab=T[0][0];
+  const NEW=[], MINE=["mine","☰",isPM()?"Миний хүсэлт":"Хүсэлт",0], FIELD=["Ажилчин","Тогооч","Оператор","Механик","Нярав"].includes(S.user.role), NOAS=["Ажилчин","Тогооч","Оператор"].includes(S.user.role), pmPend=S.reqs.filter(r=>r.status===ST.WAIT&&r.by!==S.user.name).length;
+  const GR0=["sched","📊","График",0], hrb=S.hrBadge||{}, myN=(hrb.newTasks||0)+(hrb.dueTasks||0)+(hrb.crewLeft||0), PT=["people","👥","Хүмүүс",hrb.leaves||0], ME=["me","👤","Би",myN], AS0=["assets","🏷","Хөрөнгө",0];
+  const GR=FIELD?[]:[GR0], AS=NOAS?[]:[AS0];
+  const T=isBoss()?[["dash","▦","Төсөл",0],...GR,["wait","⏳","Хүсэлт",pend+topay],["fuel",GRADER,"Техник",S.rentNew||0],...AS,PT,HT,...(MODE!=="demo"&&canLetter()?[["letter","📄","Албан бичиг",0]]:[]),["set","⚙","Тохиргоо",0]]
+          :isAdmin()?[["set","⚙","Хэрэглэгчид",0],...GR,HT,...AS,ME]
+          :isCook()?[["kitchen","🍲","Гал тогоо",0],...NEW,MINE,...GR,HT,...AS,ME]
+          :isPM()?[PT,["all","☰","Төслийн хүсэлт",0],...(S.pmFin?[["dash","▦","Төсөл",0]]:[]),...GR,["fuel",GRADER,"Техник",0],...NEW,MINE,HT,...AS,ME]
+          :(isHR()||isMaster())?[PT,...GR,...NEW,MINE,HT,...AS,ME]
+          :isHab()?[HT,...GR,...NEW,MINE,...AS,ME]
+          :(isMech()||isStore()||isOper())?[["fuel",GRADER,"Техник",0],...NEW,MINE,...GR,HT,...AS,ME]
+          :isEng()?[...GR,...NEW,MINE,HT,...AS,ME]
+                  :[...NEW,MINE,...GR,HT,...AS,ME];
+  const cur=isBoss()&&["pay","all"].includes(S.tab)?"wait":(S.tab==="new"&&!isBoss()?"mine":S.tab);
+  if(S.tab==="new"&&(isBoss()||S.canReq!==false)){} else if(!cur||!T.some(t=>t[0]===cur)) S.tab=T[0][0];
   $("#tabs").classList.toggle("many",T.length>6);
-  $("#tabsIn").innerHTML=T.map(([k,ic,l,n])=>`<button data-tab="${k}" ${(isBoss()&&["pay","all"].includes(S.tab)?"wait":S.tab)===k?'aria-current="page"':""}><span class="ic">${ic}</span>${l}${n?`<span class="badge">${n}</span>`:""}</button>`).join("");
+  $("#tabsIn").innerHTML=T.map(([k,ic,l,n])=>`<button data-tab="${k}" ${cur===k?'aria-current="page"':""}><span class="ic">${ic}</span>${l}${n?`<span class="badge">${n}</span>`:""}</button>`).join("");
   $("#tabs").hidden=false;
 }
 
@@ -667,7 +671,7 @@ function renderList(m){
   let h=demoBanner();
   if(isBoss()){ const pend=S.reqs.filter(r=>r.status===ST.WAIT).length, topay=S.reqs.filter(r=>r.status===ST.OK).length;
     h+=`<div class="seg"><button data-tab="wait" aria-pressed="${S.tab==="wait"}">⏳ Батлах${pend?` (${pend})`:""}</button><button data-tab="pay" aria-pressed="${S.tab==="pay"}">₮ Төлөх${topay?` (${topay})`:""}</button><button data-tab="all" aria-pressed="${S.tab==="all"}">☰ Бүгд</button></div>`; }
-  if(S.tab==="all") h+=`<button class="primary big" data-go="new">＋ Шинэ хүсэлт илгээх</button>`;
+  if(S.tab==="all"||(S.tab==="mine"&&!isBoss()&&S.canReq!==false)) h+=`<button class="primary big" data-go="new">＋ Шинэ хүсэлт илгээх</button>`;
   h+=catChips(base);
   h+=`<div class="urow" style="padding:2px 2px 0"><div class="nm small muted">${headings[S.tab]}${S.rcat?` · ${esc(catNm(S.rcat))}`:""} · ${list.length} · <b>${fmt(lsum)} ₮</b></div>${list.length?`<button data-xl="xlsx">⬇ Excel</button><button data-xl="pdf">⬇ PDF</button>`:""}</div>`;
   h+=list.length?list.map(card).join(""):`<div class="card empty">${S.tab==="wait"?"Батлах хүсэлт алга.":S.tab==="pay"?"Төлөх хүсэлт алга.":"Хүсэлт алга. “Шинэ хүсэлт” дээр дарж эхний хүсэлтээ илгээнэ үү."}</div>`;
@@ -908,7 +912,7 @@ function renderNew(m){
   if(!MP.length){ m.innerHTML=`<div class="card empty">Танд төсөл оноогоогүй байна. Нягтланд хандаж төсөл нэмүүлнэ үү.</div>`; return; }
   const lp=store.get("aas_lastproj");
   const d=S.draft||(S.draft={proj:MP.some(p=>p[0]===lp)?lp:MP[0][0],cat:"",what:"",qty:"",payee:"",bank:"",acct:"",amount:"",note:"",rt:"",phone:""});
-  m.innerHTML=`${isBoss()?`<div><button data-tab="all">‹ Буцах</button></div>`:""}<form class="card form" id="newForm" novalidate>
+  m.innerHTML=`<div><button data-tab="${isBoss()?"all":"mine"}">‹ Буцах</button></div><form class="card form" id="newForm" novalidate>
    <div><div class="small muted" style="font-weight:500;margin-bottom:6px">Төсөл</div><div class="chips" data-chip="proj">${MP.map(([c,n])=>`<button type="button" data-v="${esc(c)}" aria-pressed="${d.proj===c}" title="${esc(n)}">${esc(pLabel(c))}</button>`).join("")}</div>
    <div class="small muted" style="margin-top:4px">Аль ч төсөлд хамаарахгүй (оффис, компанийн) зардлыг «🏢 Ерөнхий»-гөөр илгээнэ.</div></div>
    ${newFormExtra(d)}
@@ -1690,6 +1694,7 @@ function demoHR(D,b,me){
     case "hrBadge": { const mt=H.tasks.filter(x=>x.to===me.name), N=new Set(vis().map(u=>u.name)); const ck=Object.keys(H.crew).filter(k=>H.crew[k]===me.name); return {crewLeft:ck.filter(n=>!H.att.some(a=>a[0]===td&&a[1]===n)).length,newTasks:mt.filter(x=>x.status===TST.NEW).length,dueTasks:mt.filter(x=>x.status===TST.ACK&&x.due<=td).length,leaves:boss||pm?H.leaves.filter(l=>l.status==="Хүлээгдэж буй"&&N.has(l.by)).length:undefined}; }
     case "markP": { const a=b.a, lead=H.crew[a.name]===me.name; if(!(dir||hr||pm||lead)) return deny; if(a.date>td) return err("Ирээдүйн өдрийг тэмдэглэх боломжгүй"); if(!lead&&!vis().some(u=>u.name===a.name)) return err("Энэ ажилтныг тэмдэглэх эрхгүй");
       H.att=H.att.filter(x=>!(x[1]===a.name&&x[0]===a.date)); if(a.status) H.att.push([a.date,a.name,a.status,a.drunk?1:0,me.name,a.note||""]); return b.from==="my"?my():people(); }
+    case "markMany": { let r=null; for(const it of (b.items||[])){ r=demoHR(D,{...b,action:"markP",a:it},me); if(r&&r.error) return r; } return r||err("Хүнээ сонгоно уу"); }
     case "crewSet": { const L=b.leader||"", M=b.members||[]; if(!M.length) return err("Хүнээ сонгоно уу"); const B=below(me.name);
       if(!(dir||pm)){ if(!L) return err("Ахлагч сонгоно уу"); if(M.some(n=>!B.has(n))) return err("Таны багт байхгүй хүн байна"); if(L!==me.name&&!B.has(L)) return err("Зөвхөн өөрийн багийн хүнийг ахлагч болгоно"); }
       if(M.includes(L)) return err("Хүн өөрийнхөө ирцийг бүртгэхгүй"); const C={...H.crew}; M.forEach(n=>{ if(L) C[n]=L; else delete C[n]; });
@@ -1714,7 +1719,7 @@ function demoHR(D,b,me){
 }
 let pplBusy=false, myBusy=false;
 async function loadPeople(){ if(pplBusy) return; pplBusy=true; try{ S.ppl=await api("people"); if(S.tab==="people") render(); }catch(e){ toast("Ачаалж чадсангүй: "+e.message); } finally{ pplBusy=false; } }
-async function loadMy(){ if(myBusy) return; myBusy=true; try{ S.my=await api("my"); hrSync(); if(S.tab==="me") render(); }catch(e){ toast("Ачаалж чадсангүй: "+e.message); } finally{ myBusy=false; } }
+async function loadMy(){ if(myBusy) return; myBusy=true; try{ S.my=await api("my"); myCache(); hrSync(); setTimeout(attFlush,300); if(S.tab==="me") render(); }catch(e){ toast("Ачаалж чадсангүй: "+e.message); } finally{ myBusy=false; } }
 function hrSync(){ if(!S.my) return; const t=S.my.today, C=S.my.crew; S.hrBadge={...(S.hrBadge||{}),newTasks:S.my.tasks.filter(x=>x.status===TST.NEW).length,dueTasks:S.my.tasks.filter(x=>x.status===TST.ACK&&x.due<=t).length,crewLeft:C?C.members.filter(u=>!C.att.some(a=>a[0]===t&&a[1]===u.name)).length:0}; setTabs(); }
 const pChip=(k,cur,attr,locked)=>`<button type="button" ${attr} aria-pressed="${cur===k}" ${locked?"disabled":""} style="${cur===k?`background:${PSC[k][1]};border-color:${PSC[k][2]};color:${PSC[k][2]};font-weight:600`:""}"><span>${PSC[k][0]}</span>${k==="Хагас өдөр"?"Хагас":k}</button>`;
 function calHTML(ym,att,name){
@@ -1745,13 +1750,11 @@ function pAttView(){
   const X=S.ppl, d=S.pd||(S.pd=X.today), L=pplFiltered(), lock=!X.canMark;
   let h=projFilterChips()+`<div class="card" style="display:flex;align-items:center;gap:8px;padding:8px"><button data-pd="-1">‹</button><div style="flex:1;text-align:center;font-weight:600">${dLabel(d)}${d===X.today?` <span class="small muted">(өнөөдөр)</span>`:""}</div><button data-pd="1" ${d>=X.today?"disabled":""}>›</button></div>`;
   const recs=X.att.filter(a=>a[0]===d), done=L.filter(u=>recs.some(a=>a[1]===u.name)).length, cnt={}; recs.forEach(a=>cnt[a[2]]=(cnt[a[2]]||0)+1);
-  h+=`<div class="small muted" style="margin:0 2px">Тэмдэглэсэн ${done} / ${L.length}${lock?" · зөвхөн харах эрхтэй":" · орой бүр ажилласан эсэхийг тэмдэглэнэ"}</div>${countTags(cnt)}`;
+  h+=`<div class="small muted" style="margin:0 2px">Тэмдэглэсэн ${done} / ${L.length}${lock?" · зөвхөн харах эрхтэй":" · ✅ дарвал ажилласан, ⋯ дарвал бусад төлөв"}</div>${countTags(cnt)}`;
   const CR=X.crew||{}, miss={}; L.forEach(u=>{ const l=CR[u.name]; if(l&&!recs.some(a=>a[1]===u.name)) (miss[l]=miss[l]||[]).push(u.name); });
   if(Object.keys(miss).length) h+=`<div class="vatnote warn">⏳ Ахлагч бүртгээгүй: ${Object.entries(miss).map(([l,n])=>`<b>${esc(l)}</b> — ${n.length} хүн`).join(", ")}</div>`;
-  h+=L.map(u=>{ const a=recs.find(x=>x[1]===u.name), cur=a?.[2]||"", dr=!!a?.[3];
-    return `<div class="card req"><div class="top"><button data-pdet="${esc(u.name)}" style="border:none;padding:0;background:none;text-align:left;font-weight:600">${esc(u.name)} ›</button><span class="small muted">${esc(u.position||u.role)}${X.crew?.[u.name]?` · 👤 ${esc(X.crew[u.name])}`:""}</span></div>
-     <div class="pattc">${PST.map(k=>pChip(k,cur,`data-pm="${esc(u.name)}" data-pv="${esc(k)}"`,lock)).join("")}</div>
-     <button type="button" data-pdr="${esc(u.name)}" ${lock?"disabled":""} aria-pressed="${dr}" style="margin-top:4px;font-size:13px;${dr?"background:var(--bad);color:#fff;border-color:var(--bad)":""}">🍺 ${dr?"Согтуу ирсэн гэж тэмдэглэсэн":"Согтуу / хамшинжтэй ирсэн"}</button></div>`; }).join("");
+  if(!lock) h+=attAllBtn(L,recs);
+  h+=attRowsHTML(L.map(u=>({name:u.name,sub:`<button data-pdet="${esc(u.name)}" style="border:none;padding:0;background:none;color:inherit;font:inherit;text-align:left">${esc(u.position||u.role)}${CR[u.name]?` · 👤 ${esc(CR[u.name])}`:""} ›</button>`})),recs,lock);
   return h;
 }
 function taskStatusTag(x,td){
@@ -1843,26 +1846,57 @@ function renderPerson(m,u){
   m.innerHTML=h;
 }
 function renderMy(m){
-  if(!S.my){ m.innerHTML=`<div class="card empty">Ачаалж байна…</div>`; loadMy(); return; }
+  if(!S.my){ const c=store.get("aas_my"); if(!navigator.onLine&&c&&c.u===S.user.name){ S.my={...c.d,loans:[]}; } else { m.innerHTML=`<div class="card empty">Ачаалж байна…</div>`; loadMy(); return; } }
   const Y=S.my, td=Y.today, ym=S.mym||(S.mym=td.slice(0,7)), a=attCounts(Y.att,S.user.name,ym), r=Y.rating;
   const NEW=Y.tasks.filter(x=>x.status===TST.NEW), ACT=Y.tasks.filter(x=>x.status===TST.ACK), OLD=Y.tasks.filter(x=>x.status===TST.DONE||x.status===TST.NOT).slice(0,15);
   let h=`<div class="card"><div class="top" style="display:flex;justify-content:space-between;gap:8px"><div><div style="font-weight:600;font-size:17px">${esc(S.user.name)}</div><div class="small muted">${esc(Y.position||S.user.role)}</div></div>${rateTag(r)}</div>
     ${r&&r.n?`<div class="small muted" style="margin-top:6px">Сүүлийн 60 хоногт ${r.n} даалгавраас хугацаандаа ${r.onTime}, хоцорсон ${r.late}, биелээгүй ${r.miss}. Даалгавраа хугацаанд нь биелүүлж, тайлагнах тусам үнэлгээ өснө.</div>`:`<div class="small muted" style="margin-top:6px">Даалгавраа хугацаанд нь биелүүлж тайлагнавал үнэлгээ тань гарна.</div>`}</div>`;
   h+=myCrewHTML(Y);
-  h+=myLoansHTML(Y);
   if(Y.drunk30) h+=`<div class="vatnote warn"><b>Анхааруулга:</b> Сүүлийн 30 хоногт ажилдаа согтуу эсвэл хамшинжтэй ирсэн гэж <b>${Y.drunk30}</b> удаа бүртгэгдсэн байна. Энэ нь таны болон хамт олны амь насанд аюултай, ажлын байрны дүрэм зөрчсөн үйлдэл юм.${Y.drunk7>=2||Y.drunk30>=3?" Давтагдаж байгаа нь архи таны амьдралд асуудал үүсгэж эхэлснийг илтгэж болзошгүй. Ганцаараа даван туулах шаардлагагүй: эмч, өрхийн эрүүл мэндийн төв эсвэл Сэтгэцийн эрүүл мэндийн үндэсний төвд хандаж зөвлөгөө авах боломжтой. Удирдлага тань ч туслахад бэлэн байна.":" Дахин давтахгүй байхыг хүсье."}</div>`;
-  h+=`<h3 class="sec">📌 Шинэ даалгавар · ${NEW.length}</h3>`+(NEW.length?NEW.map(x=>`<div class="card" style="border-left:4px solid var(--brand-o)"><div class="small muted">${esc(x.from)} · ${esc(x.date)}${x.proj?" · "+esc(x.proj):""} · хугацаа <b>${esc(x.due)}</b></div><div style="font-weight:600;margin:6px 0;white-space:pre-wrap">${esc(x.text)}</div><button class="primary big" data-tack="${esc(x.id)}">👌 Ойлголоо, хүлээн авлаа</button></div>`).join(""):`<div class="card empty" style="padding:16px">Шинэ даалгавар алга.</div>`);
+  if(NEW.length) h+=`<h3 class="sec">📌 Шинэ даалгавар · ${NEW.length}</h3>`+(NEW.length?NEW.map(x=>`<div class="card" style="border-left:4px solid var(--brand-o)"><div class="small muted">${esc(x.from)} · ${esc(x.date)}${x.proj?" · "+esc(x.proj):""} · хугацаа <b>${esc(x.due)}</b></div><div style="font-weight:600;margin:6px 0;white-space:pre-wrap">${esc(x.text)}</div><button class="primary big" data-tack="${esc(x.id)}">👌 Ойлголоо, хүлээн авлаа</button></div>`).join(""):`<div class="card empty" style="padding:16px">Шинэ даалгавар алга.</div>`);
   if(ACT.length) h+=`<h3 class="sec">Хийж буй · ${ACT.length}</h3>`+ACT.map(x=>`<div class="card form" style="gap:8px"><div class="small muted">${esc(x.from)} · хугацаа <b class="${x.due<td?"neg":""}">${esc(x.due)}${x.due<td?" (хэтэрсэн)":x.due===td?" (өнөөдөр)":""}</b></div><div style="font-weight:600;white-space:pre-wrap">${esc(x.text)}</div>
     <textarea id="tr_${esc(x.id)}" placeholder="Тайлан (биелээгүй бол шалтгаанаа заавал бичнэ)"></textarea><div class="actions"><button class="danger" data-trep="${esc(x.id)}" data-done="0">❌ Биелүүлээгүй</button><button class="primary" data-trep="${esc(x.id)}" data-done="1">✅ Биелүүлсэн</button></div></div>`).join("");
-  if(OLD.length) h+=`<h3 class="sec">Өмнөх даалгаврууд</h3>`+OLD.map(x=>`<div class="card req"><div class="top"><div style="white-space:pre-wrap">${esc(x.text)}</div>${taskStatusTag(x,td)}</div><div class="meta">Хугацаа ${esc(x.due)}${x.report?" · "+esc(x.report):""}</div></div>`).join("");
+  h+=myLoansHTML(Y);
   h+=`<h3 class="sec">📅 Миний ирц</h3><div class="card"><div style="display:flex;align-items:center;gap:8px;margin-bottom:8px"><button data-mym="-1">‹</button><div style="flex:1;text-align:center;font-weight:600">${ym}</div><button data-mym="1" ${ym>=td.slice(0,7)?"disabled":""}>›</button></div>${calHTML(ym,Y.att,S.user.name)}<div style="margin-top:8px">${countTags(a.c)}</div><div class="small muted" style="margin-top:6px">Ажилласан өдөр: <b>${n1(a.days)}</b></div></div>`;
   const lv=S.lvd||(S.lvd={from:dAdd(td,1),to:dAdd(td,1),reason:""});
-  h+=`<h3 class="sec">📝 Чөлөө хүсэх</h3><form class="card form" id="lvForm" novalidate><div class="row2"><label class="f">Эхлэх<input id="lv_from" type="date" value="${esc(lv.from)}"></label><label class="f">Дуусах<input id="lv_to" type="date" value="${esc(lv.to)}"></label></div>
+  if(!S.lvOpen) h+=`<button class="big" data-lvopen="1">📝 Чөлөө хүсэх</button>`; else h+=`<h3 class="sec">📝 Чөлөө хүсэх</h3><form class="card form" id="lvForm" novalidate><div class="row2"><label class="f">Эхлэх<input id="lv_from" type="date" value="${esc(lv.from)}"></label><label class="f">Дуусах<input id="lv_to" type="date" value="${esc(lv.to)}"></label></div>
     <label class="f">Шалтгаан<textarea id="lv_reason" placeholder="Жишээ: эмнэлэгт үзүүлэх">${esc(lv.reason)}</textarea></label><div id="lvErr" class="banner" hidden></div><button class="primary" type="submit" id="lvSend">Чөлөөний хүсэлт илгээх</button></form>`;
-  h+=Y.leaves.map(l=>`<div class="card urow"><div class="nm"><b>${esc(l.from)}${l.to!==l.from?" — "+esc(l.to):""}</b><span class="small muted">${esc(l.reason)}${l.decider?` · ${esc(l.decider)}${l.note?": "+esc(l.note):""}`:""}</span></div><span class="st ${l.status==="Зөвшөөрсөн"?"st-paid":l.status==="Татгалзсан"?"st-no":"st-wait"}">${esc(l.status)}</span></div>`).join("");
+  h+=Y.leaves.slice(0,5).map(l=>`<div class="card urow"><div class="nm"><b>${esc(l.from)}${l.to!==l.from?" — "+esc(l.to):""}</b><span class="small muted">${esc(l.reason)}${l.decider?` · ${esc(l.decider)}${l.note?": "+esc(l.note):""}`:""}</span></div><span class="st ${l.status==="Зөвшөөрсөн"?"st-paid":l.status==="Татгалзсан"?"st-no":"st-wait"}">${esc(l.status)}</span></div>`).join("");
+  if(OLD.length) h+=`<details class="card"><summary style="cursor:pointer"><b>Өмнөх даалгаврууд</b> <span class="small muted">· ${OLD.length}</span></summary>`+OLD.map(x=>`<div class="card req"><div class="top"><div style="white-space:pre-wrap">${esc(x.text)}</div>${taskStatusTag(x,td)}</div><div class="meta">Хугацаа ${esc(x.due)}${x.report?" · "+esc(x.report):""}</div></div>`).join("")+`</details>`;
   h+=`${pushCard()}<button class="big" data-mypin>PIN солих</button><div class="small muted" style="margin:0 2px">PIN-ээ мартсан бол нягтлан эсвэл хүний нөөцөд хандана уу.</div>`;
   m.innerHTML=h;
 }
+/* ---------- Ирцийн мөр (ахлагч, удирдлага хоёуланд) ---------- */
+// list: [{name,sub}], recs: тухайн өдрийн бүртгэл. ✅ нэг дарахад «Ажилласан», ⋯ дарахад бусад төлөв.
+function attRowsHTML(list,recs,lock){
+  return list.map(u=>{ const a=recs.find(x=>x[1]===u.name), cur=a?.[2]||"", dr=!!a?.[3], open=S.cx===u.name, k=esc(u.name);
+    return `<div class="card arow ${cur?"":"todo"}"><div class="ln"><div class="nm"><b>${k}</b><span class="small muted">${u.sub||""}</span></div>
+      ${cur&&cur!=="Ажилласан"?stTagS(cur):""}${dr?`<span class="tag" style="background:var(--bad);color:#fff">🍺</span>`:""}
+      ${lock?(cur==="Ажилласан"?stTagS(cur):cur?"":stTagS("")):`<button type="button" class="okb" data-aok="${k}" aria-pressed="${cur==="Ажилласан"}" aria-label="Ажилласан">✅</button><button type="button" class="mob" data-amore="${k}" aria-label="Бусад төлөв" aria-expanded="${open}">${open?"✕":"⋯"}</button>`}</div>
+      ${open&&!lock?`<div class="pattc" style="margin-top:8px">${PST.map(st=>pChip(st,cur,`data-ak="${k}" data-ast="${esc(st)}"`,false)).join("")}</div>
+      <button type="button" data-adr="${k}" aria-pressed="${dr}" style="margin-top:6px;width:100%;font-size:13px;${dr?"background:var(--bad);color:#fff;border-color:var(--bad)":""}">🍺 ${dr?"Согтуу ирсэн гэж тэмдэглэсэн":"Согтуу / хамшинжтэй ирсэн"}</button>`:""}</div>`; }).join("");
+}
+function attAllBtn(list,recs){ const left=list.filter(u=>!recs.some(a=>a[1]===u.name)); if(!left.length) return "";
+  const ask=S.allAsk===S.tab; return `<button class="${ask?"primary":""} big" data-aall="1" style="${ask?"":"border-color:var(--ok);color:var(--ok)"}">${ask?`Тийм, ${left.length} хүнийг «Ажилласан» болгох`:`✅ Үлдсэн ${left.length} хүнийг «Ажилласан» болгох`}</button>${ask?`<div class="small muted" style="margin:-4px 2px 0">Ажиллаагүй, чөлөөтэй хүнийг дараа нь ⋯ дарж засна.</div>`:""}`; }
+// Сүлжээгүй үед ирцийг утсанд хадгалж, сүлжээ орохоор илгээнэ
+const ATTQ="aas_attq";
+const attQ=()=>(store.get(ATTQ)||[]).filter(x=>x&&x.u===S.user?.name);
+function attApply(att,it){ for(let i=att.length-1;i>=0;i--) if(att[i][0]===it.date&&att[i][1]===it.name) att.splice(i,1); if(it.status) att.push([it.date,it.name,it.status,it.drunk?1:0,S.user.name,""]); }
+function attCtx(){ return S.tab==="me"?{from:"my",att:S.my.crew.att,date:S.cd,list:S.my.crew.members.map(u=>u.name)}:{from:"people",att:S.ppl.att,date:S.pd,list:pplFiltered().map(u=>u.name)}; }
+async function attSend(items){
+  const c=attCtx();
+  try{ const r=await api("markMany",{items,from:c.from}); if(c.from==="my"){ S.my=r; myCache(); hrSync(); } else S.ppl=r; render(); }
+  catch(e){ if(e instanceof NetErr){ const q=(store.get(ATTQ)||[]).filter(x=>!items.some(i=>i.name===x.name&&i.date===x.date)); items.forEach(i=>{ q.push({...i,u:S.user.name}); attApply(c.att,i); }); store.set(ATTQ,q);
+      if(c.from==="my"){ myCache(); hrSync(); } toast("📶 Сүлжээгүй байна. Утсанд хадгаллаа, сүлжээ орохоор автоматаар илгээнэ."); render(); }
+    else { toast(e.message); render(); } }
+}
+let attFlushing=false;
+async function attFlush(){ const q=attQ(); if(!q.length||attFlushing||!navigator.onLine||!S.user) return; attFlushing=true;
+  try{ const r=await api("markMany",{items:q.map(({u,...i})=>i),from:"my"}); store.set(ATTQ,(store.get(ATTQ)||[]).filter(x=>x.u!==S.user.name)); S.my=r; myCache(); hrSync(); S.ppl=null; toast(`📶 Хадгалсан ${q.length} ирц илгээгдлээ`); render(); }
+  catch(e){ if(!(e instanceof NetErr)){ store.set(ATTQ,(store.get(ATTQ)||[]).filter(x=>x.u!==S.user.name)); toast("Хадгалсан ирц илгээгдсэнгүй: "+e.message); } }
+  finally{ attFlushing=false; } }
+function myCache(){ if(S.my&&S.user){ const {loans,...rest}=S.my; store.set("aas_my",{u:S.user.name,d:rest}); } }
+addEventListener("online",()=>setTimeout(attFlush,1500));
 /* ---------- Ирц бүртгэгч (10-ын систем) ---------- */
 const stTagS=st=>st?`<span class="tag" style="background:${PSC[st][1]};color:${PSC[st][2]}">${PSC[st][0]} ${esc(st)}</span>`:`<span class="tag">⏳ Бүртгээгүй</span>`;
 function crewKidsOf(C,n){ return Object.keys(C).filter(k=>C[k]===n).sort((a,b)=>a.localeCompare(b,undefined,{numeric:true})); }
@@ -1891,14 +1925,13 @@ function pCrewView(){
 }
 function myCrewHTML(Y){
   const C=Y.crew; if(!C) return "";
-  const td=Y.today, d=S.cd||(S.cd=td), lim=dAdd(td,-60), recs=C.att.filter(a=>a[0]===d), done=C.members.filter(u=>recs.some(a=>a[1]===u.name)).length;
+  const td=Y.today, d=S.cd||(S.cd=td), lim=dAdd(td,-60), recs=C.att.filter(a=>a[0]===d), done=C.members.filter(u=>recs.some(a=>a[1]===u.name)).length, q=attQ().length;
   let h=`<h3 class="sec">👥 Миний багийн ирц</h3><div class="card" style="display:flex;align-items:center;gap:8px;padding:8px"><button data-cd="-1" ${d<=lim?"disabled":""}>‹</button><div style="flex:1;text-align:center;font-weight:600">${dLabel(d)}${d===td?` <span class="small muted">(өнөөдөр)</span>`:""}</div><button data-cd="1" ${d>=td?"disabled":""}>›</button></div>`;
-  h+=`<div class="small ${done===C.members.length?"":"muted"}" style="margin:0 2px">${done===C.members.length?"✅ Бүгдийг бүртгэлээ. Баярлалаа!":`Бүртгэсэн ${done} / ${C.members.length}. Хүн бүрийг дарж тэмдэглэнэ үү.`}</div>`;
+  if(q) h+=`<div class="vatnote warn">📶 ${q} ирц утсанд хадгалагдсан, сүлжээ орохоор автоматаар илгээгдэнэ.</div>`;
+  h+=`<div class="small ${done===C.members.length?"":"muted"}" style="margin:0 2px">${done===C.members.length?"✅ Бүгдийг бүртгэлээ. Баярлалаа!":`Бүртгэсэн ${done} / ${C.members.length} · ✅ дарвал ажилласан, ⋯ дарвал бусад төлөв`}</div>`;
   if(C.members.length>C.max) h+=`<div class="vatnote warn">Танд ${C.members.length} хүн байна. Доорх «Багаа хуваах» хэсгээс доод ахлагч томилж болно.</div>`;
-  h+=C.members.map(u=>{ const a=recs.find(x=>x[1]===u.name), cur=a?.[2]||"", dr=!!a?.[3];
-    return `<div class="card req" style="${cur?"":"border-left:4px solid var(--brand-o)"}"><div class="top"><b>${esc(u.name)}</b><span class="small muted">${esc(u.position)}${u.n?` · 👥 ${u.n} хүний ахлагч`:""}</span></div>
-     <div class="pattc">${PST.map(k=>pChip(k,cur,`data-cm="${esc(u.name)}" data-cv="${esc(k)}"`,false)).join("")}</div>
-     <button type="button" data-cdr="${esc(u.name)}" aria-pressed="${dr}" style="margin-top:4px;font-size:13px;${dr?"background:var(--bad);color:#fff;border-color:var(--bad)":""}">🍺 ${dr?"Согтуу ирсэн гэж тэмдэглэсэн":"Согтуу / хамшинжтэй ирсэн"}</button></div>`; }).join("");
+  h+=attAllBtn(C.members,recs);
+  h+=attRowsHTML(C.members.map(u=>({name:u.name,sub:esc(u.position)+(u.n?` · 👥 ${u.n} хүний ахлагч`:"")})),recs,false);
   if(C.below.length){ const G={}; C.below.forEach(u=>(G[u.lead]=G[u.lead]||[]).push(u)); const bd=C.below.filter(u=>recs.some(a=>a[1]===u.name)).length;
     h+=`<details class="card"><summary style="cursor:pointer"><b>Доод багууд</b> <span class="small muted">· ${C.below.length} хүн · бүртгэсэн ${bd}</span></summary>`+Object.entries(G).map(([l,us])=>`<div class="small muted" style="margin-top:8px">👤 ${esc(l)}-ын баг</div>`+us.map(u=>`<div class="urow" style="padding:3px 0"><div class="nm">${esc(u.name)}</div>${stTagS(recs.find(x=>x[1]===u.name)?.[2])}</div>`).join("")).join("")+`</details>`; }
   const all=[...C.members,...C.below];
@@ -1934,11 +1967,14 @@ async function exportPayXlsx(){
 document.addEventListener("click",async ev=>{
   const t=ev.target.closest("button"); if(!t) return; const D=t.dataset;
   if(D.pview){ S.pview=D.pview; render(); return; }
-  if(D.cd){ S.cd=dAdd(S.cd,+D.cd); if(S.cd>S.my.today) S.cd=S.my.today; render(); return; }
-  if(D.cm&&D.cv){ const C=S.my.crew, a=C.att.find(x=>x[1]===D.cm&&x[0]===S.cd), st=a?.[2]===D.cv?"":D.cv; t.parentElement.querySelectorAll("button").forEach(b=>b.disabled=true);
-    try{ S.my=await api("markP",{a:{name:D.cm,date:S.cd,status:st,drunk:st?!!a?.[3]:false},from:"my"}); hrSync(); render(); }catch(err){ toast(err.message); render(); } return; }
-  if(D.cdr){ const a=S.my.crew.att.find(x=>x[1]===D.cdr&&x[0]===S.cd); t.disabled=true;
-    try{ S.my=await api("markP",{a:{name:D.cdr,date:S.cd,status:a?.[2]||"Ажилласан",drunk:!a?.[3]},from:"my"}); hrSync(); render(); }catch(err){ toast(err.message); render(); } return; }
+  if(D.lvopen){ S.lvOpen=true; render(); setTimeout(()=>$("#lv_reason")?.focus(),50); return; }
+  if(D.cd){ S.allAsk=null; S.cx=null; S.cd=dAdd(S.cd,+D.cd); if(S.cd>S.my.today) S.cd=S.my.today; render(); return; }
+  if(D.aok||(D.ak&&D.ast)||D.adr){ const c=attCtx(), n=D.aok||D.ak||D.adr, a=c.att.find(x=>x[1]===n&&x[0]===c.date);
+    let it; if(D.adr) it={name:n,date:c.date,status:a?.[2]||"Ажилласан",drunk:!a?.[3]}; else { const v=D.aok?"Ажилласан":D.ast, st=a?.[2]===v?"":v; it={name:n,date:c.date,status:st,drunk:st?!!a?.[3]:false}; if(D.ak) S.cx=null; }
+    t.disabled=true; await attSend([it]); return; }
+  if(D.amore){ S.cx=S.cx===D.amore?null:D.amore; render(); return; }
+  if(D.aall){ if(S.allAsk!==S.tab){ S.allAsk=S.tab; render(); return; } S.allAsk=null; const c=attCtx(), left=c.list.filter(n=>!c.att.some(a=>a[1]===n&&a[0]===c.date));
+    t.disabled=true; await attSend(left.map(n=>({name:n,date:c.date,status:"Ажилласан",drunk:false}))); return; }
   if(D.cfsave!=null){ const to=[...document.querySelectorAll("[data-cft]:checked")].map(x=>x.dataset.cft), lead=$("#cf_lead").value;
     if(!to.length) return showErr("#cfErr","Хүмүүсээ чагтална уу."); if(!lead) return showErr("#cfErr","Хэн бүртгэхийг сонгоно уу.");
     t.disabled=true; if(await crewSave(to,lead,"my","#cfErr")){ S.cfOpen=false; render(); } else t.disabled=false; return; }
@@ -1946,16 +1982,12 @@ document.addEventListener("click",async ev=>{
     if(!to.length) return showErr("#cfxErr","Хүмүүсээ чагтална уу."); if(D.cfxsave!=null&&!lead) return showErr("#cfxErr","Ахлагчаа сонгоно уу.");
     t.disabled=true; if(await crewSave(to,lead,"people","#cfxErr")){ S.cfx=null; render(); } else t.disabled=false; return; }
   if(D.pproj!=null){ S.pproj=D.pproj; render(); return; }
-  if(D.pd){ S.pd=dAdd(S.pd,+D.pd); if(S.pd>S.ppl.today) S.pd=S.ppl.today; render(); return; }
+  if(D.pd){ S.allAsk=null; S.cx=null; S.pd=dAdd(S.pd,+D.pd); if(S.pd>S.ppl.today) S.pd=S.ppl.today; render(); return; }
   if(D.pmo){ S.pm=mAdd(S.pm,+D.pmo); render(); return; }
   if(D.pm2){ S.pm2=mAdd(S.pm2,+D.pm2); render(); return; }
   if(D.mym){ S.mym=mAdd(S.mym,+D.mym); render(); return; }
   if(D.pdet){ S.pdet=D.pdet; S.pm2=null; S.wed=null; render(); scrollTo(0,0); return; }
   if(D.pback!=null){ S.pdet=null; render(); return; }
-  if(D.pm&&D.pv){ const a=S.ppl.att.find(x=>x[1]===D.pm&&x[0]===S.pd); const st=a?.[2]===D.pv?"":D.pv; t.parentElement.querySelectorAll("button").forEach(b=>b.disabled=true);
-    try{ S.ppl=await api("markP",{a:{name:D.pm,date:S.pd,status:st,drunk:st?!!a?.[3]:false}}); render(); }catch(err){ toast(err.message); render(); } return; }
-  if(D.pdr){ const a=S.ppl.att.find(x=>x[1]===D.pdr&&x[0]===S.pd); t.disabled=true;
-    try{ S.ppl=await api("markP",{a:{name:D.pdr,date:S.pd,status:a?.[2]||"Ажилласан",drunk:!a?.[3]}}); render(); }catch(err){ toast(err.message); render(); } return; }
   if(D.tall!=null){ const L=pplFiltered().filter(u=>u.name!==S.user.name).map(u=>u.name); S.tc.to=L.every(n=>S.tc.to.includes(n))?[]:L; render(); return; }
   if(D.tsend!=null){ const c=S.tc; c.text=$("#tc_text").value.trim(); c.due=$("#tc_due").value; c.proj=S.pproj||"";
     if(!c.to.length) return showErr("#tcErr","Хэнд өгөхөө сонгоно уу."); if(!c.text) return showErr("#tcErr","Даалгавраа бичнэ үү."); if(!c.due) return showErr("#tcErr","Хугацаагаа сонгоно уу.");
@@ -1980,7 +2012,7 @@ document.addEventListener("change",ev=>{ const el=ev.target; if(el.dataset.tto!=
 document.addEventListener("input",ev=>{ const el=ev.target; if(!S.lvd) return; if(el.id==="lv_from") S.lvd.from=el.value; if(el.id==="lv_to") S.lvd.to=el.value; if(el.id==="lv_reason") S.lvd.reason=el.value; });
 document.addEventListener("submit",async ev=>{ if(ev.target.id!=="lvForm") return; ev.preventDefault(); const l={...S.lvd};
   if(!l.from||!l.to||l.to<l.from) return showErr("#lvErr","Огноогоо зөв сонгоно уу."); if(!l.reason.trim()) return showErr("#lvErr","Шалтгаанаа бичнэ үү.");
-  const b=$("#lvSend"); b.disabled=true; try{ S.my=await api("leaveReq",{lv:l}); S.lvd=null; render(); result(true,"Чөлөөний хүсэлт илгээгдлээ","Төслийн удирдагч эсвэл нягтлан шийдвэрлэнэ. Хариуг энэ хэсгээс харна."); }catch(err){ showErr("#lvErr",err.message); b.disabled=false; } });
+  const b=$("#lvSend"); b.disabled=true; try{ S.my=await api("leaveReq",{lv:l}); S.lvd=null; S.lvOpen=false; render(); result(true,"Чөлөөний хүсэлт илгээгдлээ","Төслийн удирдагч эсвэл нягтлан шийдвэрлэнэ. Хариуг энэ хэсгээс харна."); }catch(err){ showErr("#lvErr",err.message); b.disabled=false; } });
 
 const MEALS=["Өглөөний цай","Өдрийн хоол","Оройн хоол","Шөнийн хоол"];
 const MEAL_IC={"Өглөөний цай":"☕","Өдрийн хоол":"🍲","Оройн хоол":"🍛","Шөнийн хоол":"🌙"};
@@ -3122,7 +3154,7 @@ function idleCheck(){ if(!S.user||MODE==="demo") return false; lastAct=Math.max(
 document.addEventListener("visibilitychange",()=>{ if(!document.hidden&&S.user){ if(idleCheck()) return; load(true); } });
 setInterval(()=>{ if(idleCheck()) return; if(!document.hidden&&S.user) load(true); },60000);
 setInterval(idleCheck,15000);
-const BUILD="20261120104800";
+const BUILD="20261120111700";
 async function checkUpdate(){ if(MODE!=="http"||BUILD.length<10) return; try{ const r=await fetch("version.json?t="+Date.now(),{cache:"no-store"}); const v=(await r.json()).v;
   if(v&&v>BUILD){ const busy=S.tab==="new"||S.edit||S.uedit||S.incEdit||S.pinChange||S.ff||S.eqEdit||S.habEdit||S.reg; if(!busy) location.reload(); else if(!S.updToast){ S.updToast=1; toast("Апп-ын шинэ хувилбар гарлаа. Ажлаа дуусгаад апп-аа дахин нээнэ үү."); } } }catch(e){} }
 document.addEventListener("visibilitychange",()=>{ if(!document.hidden) checkUpdate(); });

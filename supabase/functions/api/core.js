@@ -321,6 +321,9 @@ function handle_(b) {
       case 'markP':
         if (!director && !isHR_(me) && !isPM_(me) && !isMaster_(me) && !isCrewLead_(me)) return deny_();
         markP_(me, b.a); return b.from === 'my' ? myData_(me) : peopleData_(me);
+      case 'markMany':
+        if (!director && !isHR_(me) && !isPM_(me) && !isMaster_(me) && !isCrewLead_(me)) return deny_();
+        markMany_(me, b.items); return b.from === 'my' ? myData_(me) : peopleData_(me);
       case 'crewSet':
         crewSet_(me, b.members, b.leader); return b.from === 'my' ? myData_(me) : peopleData_(me);
       case 'my': return myData_(me);
@@ -1517,6 +1520,20 @@ function myData_(me) {
     loans: loanList_().filter(function (l) { return l.party === me.name && l.type !== 'Авсан'; }).map(function (l) { return { type: l.type, amount: l.amount, date: l.date, bal: l.bal, months: l.months, txs: l.txs }; })
   };
 }
+function markMany_(me, items) {
+  items = (items || []).slice(0, 300);
+  if (!items.length) throw new Error('Хүнээ сонгоно уу');
+  var bad = [];
+  items.forEach(function (a) { try { markP_(me, { name: String(a.name || ''), date: String(a.date || ''), status: String(a.status || ''), drunk: !!a.drunk, note: a.note }); } catch (e) { bad.push(a.name + ': ' + e.message); } });
+  if (bad.length === items.length) throw new Error(bad[0]);
+}
+// Орой 18:00-д (pg_cron) ахлагч нарт бүртгээгүй хүмүүсийн сануулга
+function crewRemind_() {
+  var t = ymd_(new Date()), m = crewMap_(), dn = {}, by = {};
+  pats_().forEach(function (a) { if (a.date === t) dn[a.name] = 1; });
+  Object.keys(m).forEach(function (n) { if (!dn[n]) (by[m[n]] = by[m[n]] || []).push(n); });
+  return Object.keys(by).map(function (l) { var L = by[l]; return { to: [l], title: '👥 Ирц бүртгэгдээгүй', body: 'Таны багийн ' + L.length + ' хүний өнөөдрийн ирц бүртгэгдээгүй байна: ' + L.slice(0, 5).join(', ') + (L.length > 5 ? '…' : '') + '. «Би» хэсгээс бүртгэнэ үү.', tag: 'crew' }; });
+}
 function myCrew_(me) {
   var m = crewMap_(), kids = crewKids_(m, me.name);
   if (!kids.length) return null;
@@ -2151,7 +2168,7 @@ function payDeduct_(me, ym, items) {
     ctx.uploads.push({ id, mime, b64: dataUrl.split(",")[1] || "" });
     return id;
   }
-  return { handle_, auth_, users_, isBoss_, isDir_, isPM_, isHab_, isCook_, isHR_, isAdmin_, isMaster_, canProj_, canApprove_, approveLimit_, ymd_ };
+  return { handle_, crewRemind_, auth_, users_, isBoss_, isDir_, isPM_, isHab_, isCook_, isHR_, isAdmin_, isMaster_, canProj_, canApprove_, approveLimit_, ymd_ };
 }
 
 /* ---------- хүсэлт боловсруулах ---------- */
@@ -2193,6 +2210,17 @@ async function admin_(b, store) {
     await store.upload("selftest.txt", "text/plain", Buffer.from("ok " + t0).toString("base64"));
     const f = await store.download("selftest.txt"); const t3 = Date.now();
     return { ok: !!f && Buffer.from(f.bytes).toString() === "ok " + t0, sheets: Object.keys(snap).length, dbMs: t1 - t0, db2Ms: t2 - t1, worker: WORKER, storageMs: t3 - t2 };
+  }
+  if (b.action === "__crewRemind") { // өдөрт нэг л удаа, 17 цагаас хойш (Улаанбаатар)
+    const ub = new Date(Date.now() + 8 * 36e5), day = ub.toISOString().slice(0, 10);
+    if (ub.getUTCHours() < 17) return { ok: true, skip: "early" };
+    const snap = await store.snapshot(); if (!snap["Хэрэглэгч"]) return { ok: false };
+    const st = snap.__remind;
+    if (st && st.rows[0] && st.rows[0][0] === day) return { ok: true, skip: "sent" };
+    if (!(await store.commit([{ name: "__remind", rows: [[day]], baseVer: st ? st.ver : 0 }]))) return { ok: true, skip: "race" };
+    const ctx = makeCtx(snap), app = buildApp(ctx), plan = app.crewRemind_();
+    const sent = plan.length ? await deliver_(ctx, plan, store) : 0;
+    return { ok: true, leaders: plan.length, sent };
   }
   if (!b.key || sha256hex(b.key) !== KEY_HASH) return { error: "auth", message: "key" };
   switch (b.action) {
