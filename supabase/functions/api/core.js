@@ -378,6 +378,7 @@ function handle_(b) {
         PropertiesService.getScriptProperties().setProperty('LOC_REQUIRED', b.on ? 'true' : 'false');
         CacheService.getScriptCache().remove('meta'); return meta_();
       case 'boot':
+        if (boss) fixDupReqIds_();
         var allRows = rows_();
         var mine = boss ? allRows : allRows.filter(function (r) { return r.by === me.name || pmSees_(me, r); });
         var out = { reqs: mine.slice(-500), meta: meta_() };
@@ -392,10 +393,14 @@ function handle_(b) {
         try { out.meal = lastMeal_(me); } catch (e) {}
         return out;
       case 'list':
+        if (boss) fixDupReqIds_();
         var all = rows_();
         if (!boss) all = all.filter(function (r) { return r.by === me.name || pmSees_(me, r); }); // ажилчин зөвхөн өөрийнхийг, ТУ өөрийн төслийнхийг
         return { reqs: all.slice(-500) };
       case 'create': return { req: create_(me, b.req, b.photo) };
+      case 'reclass':
+        if (!boss) return deny_();
+        return { reqs: reclass_(me, b.ids, b.proj, b.cat) };
       case 'deleteReq':
         if (!director) return deny_();
         return deleteReq_(b.id);
@@ -914,7 +919,7 @@ function addIncome_(me, f, photo) {
   var lock = LockService.getScriptLock(); lock.waitLock(20000);
   try {
     var sh = sh_('Санхүүжилт');
-    var id = 'I' + String(f.date).replace(/-/g, '').slice(2) + '-' + sh.getLastRow();
+    var id = nextId_(sh, 'I' + String(f.date).replace(/-/g, '').slice(2) + '-');
     var photoId = (photo && photo.indexOf('data:image') === 0) ? savePhoto_(INCOME_FOLDER, id + '.jpg', photo) : '';
     var d = String(f.date).split('-');
     sh.appendRow([id, new Date(+d[0], +d[1] - 1, +d[2]), f.proj, String(f.desc || '').trim(), amount, f.vat, photoId, me.name, f.note || '']);
@@ -925,6 +930,62 @@ function deleteIncome_(id) {
   var sh = sh_('Санхүүжилт'), v = sh.getDataRange().getValues();
   for (var i = v.length - 1; i >= 1; i--) if (String(v[i][0]) === id) { sh.deleteRow(i + 1); return; }
   throw new Error('Олдсонгүй');
+}
+// Мөр устгасны дараа getLastRow() буурч өмнөх дугаар давтагдах боломжтой тул байхгүй дугаар олтол нэмнэ
+function nextId_(sh, prefix) {
+  var n = sh.getLastRow(), have = {};
+  if (n > 1) sh.getRange(2, 1, n - 1, 1).getValues().forEach(function (r) { have[String(r[0])] = 1; });
+  while (have[prefix + n]) n++;
+  return prefix + n;
+}
+// Хуучин алдаагаар давхардсан хүсэлтийн дугаарыг засна: эхнийх нь хэвээр, дараагийнх нь «-2», «-3» …
+function fixDupReqIds_() {
+  var sh = sh_('Хүсэлт'), v = sh.getDataRange().getValues(), all = {}, seen = {}, fixed = [];
+  for (var i = 1; i < v.length; i++) all[String(v[i][0])] = 1;
+  for (var j = 1; j < v.length; j++) {
+    var id = String(v[j][0]); if (!id) continue;
+    if (!seen[id]) { seen[id] = 1; continue; }
+    var k = 2; while (all[id + '-' + k]) k++;
+    var nid = id + '-' + k; all[nid] = 1;
+    var nt = String(v[j][16] || '');
+    sh.getRange(j + 1, 1).setValue(nid);
+    sh.getRange(j + 1, 17).setValue((nt ? nt + ' · ' : '') + 'Дугаар нь ' + id + ' хүсэлттэй давхардсан байсан тул ' + nid + ' болгож засав');
+    fixed.push(nid);
+  }
+  return fixed;
+}
+// Нягтлан, захирал хүсэлтийн төсөл, ангиллыг (аль ч төлөвт) засна — олон хүсэлтийг нэг дор
+function reclass_(me, ids, proj, cat) {
+  ids = (Array.isArray(ids) ? ids : [ids]).map(String).filter(function (x) { return x; });
+  if (!ids.length) throw new Error('Хүсэлт сонгоно уу');
+  proj = String(proj || '').trim(); cat = String(cat || '').trim();
+  if (!proj && !cat) throw new Error('Төсөл эсвэл ангиллаа сонгоно уу');
+  ensureGen_();
+  if (proj && !projects_().some(function (p) { return p.code === proj; })) throw new Error('Төсөл олдсонгүй: ' + proj);
+  if (cat && !sh_('Ангилал').getDataRange().getValues().slice(1).some(function (r) { return String(r[0]) === cat; })) throw new Error('Ангилал олдсонгүй: ' + cat);
+  var want = {}; ids.forEach(function (x) { want[x] = 1; });
+  var sh = sh_('Хүсэлт'), v = sh.getDataRange().getValues(), out = [], moved = {}, stamp = me.name + ' ' + ymd_(new Date());
+  if (sh.getMaxColumns() < COLS.length) sh.insertColumnsAfter(sh.getMaxColumns(), COLS.length - sh.getMaxColumns());
+  for (var i = 1; i < v.length; i++) {
+    var id = String(v[i][0]); if (!want[id]) continue;
+    var op = String(v[i][3]), oc = String(v[i][4]), np = proj || op, nc = cat || oc;
+    if (np !== op || nc !== oc) {
+      sh.getRange(i + 1, 4, 1, 2).setValues([[np, nc]]);
+      if (String(v[i][12]) !== ST.PAID) sh.getRange(i + 1, 16).setValue(mkDesc_({ proj: np, cat: nc, what: v[i][5], qty: v[i][6] }));
+      var nt = String(v[i][16] || ''), ch = [];
+      if (np !== op) ch.push(op + ' → ' + np); if (nc !== oc) ch.push(oc + ' → ' + nc);
+      sh.getRange(i + 1, 17).setValue((nt ? nt + ' · ' : '') + 'Засав: ' + ch.join(', ') + ' (' + stamp + ')');
+      if (np !== op) moved[id] = np;
+    }
+    out.push(rowObj_(sh.getRange(i + 1, 1, 1, COLS.length).getValues()[0]));
+  }
+  if (!out.length) throw new Error('Хүсэлт олдсонгүй');
+  if (Object.keys(moved).length) { // зээл, урьдчилгааны бүртгэл тухайн хүсэлтийн төслийг дагана
+    var ls = loanSheet_(), lv = ls.getDataRange().getValues();
+    for (var a = 1; a < lv.length; a++) { var rq = String(lv[a][9] || ''); if (moved[rq]) ls.getRange(a + 1, 3).setValue(moved[rq]); }
+  }
+  CacheService.getScriptCache().remove('meta');
+  return out;
 }
 function mkDesc_(f) {
   return [f.proj, f.cat, f.what, f.qty].filter(function (x) { return x; }).join(' ').replace(/\s+/g, ' ').trim().slice(0, 80);
@@ -964,7 +1025,7 @@ function create_(me, f, photo) {
   var lock = LockService.getScriptLock(); lock.waitLock(20000);
   try {
     var sh = sh_('Хүсэлт'), now = new Date();
-    var id = 'R' + Utilities.formatDate(now, 'Asia/Ulaanbaatar', 'yyMMdd') + '-' + sh.getLastRow();
+    var id = nextId_(sh, 'R' + Utilities.formatDate(now, 'Asia/Ulaanbaatar', 'yyMMdd') + '-');
     var photoId = (photo && photo.indexOf('data:image') === 0) ? savePhoto_(PHOTO_FOLDER, id + '.jpg', photo) : '';
     row = [id, now, me.name, f.proj, f.cat, String(f.what).trim(), f.qty || '', String(f.payee).trim(), f.bank, "'" + acct, amount,
            photoId, ST.WAIT, '', '', mkDesc_(f), f.note || '', f.vat, (f.vat === 'НӨАТ-тай' || f.ebarimt) ? 'Тийм' : 'Үгүй', "'" + String(f.phone).replace(/[^\d+]/g, ''), loc, rtype, link];
@@ -1273,7 +1334,7 @@ function addFuel_(me, f, photo) {
     var unit = eq.kind === KINDS[1] ? 'км' : 'мот/цаг';
     if (prev && meter <= prev) throw new Error('Заалт өмнөх удаагийнхаас (' + prev + ' ' + unit + ') их байх ёстой');
     var sh = fuelSheet_(), now = new Date();
-    var id = 'F' + Utilities.formatDate(now, 'Asia/Ulaanbaatar', 'yyMMdd') + '-' + sh.getLastRow();
+    var id = nextId_(sh, 'F' + Utilities.formatDate(now, 'Asia/Ulaanbaatar', 'yyMMdd') + '-');
     var photoId = (photo && photo.indexOf('data:image') === 0) ? savePhoto_(FUEL_FOLDER, id + '.jpg', photo) : '';
     sh.appendRow([id, now, me.name, eq.proj, eq.id, liters, meter, photoId, String(f.note || '').trim()]);
   } finally { lock.releaseLock(); }
@@ -1358,7 +1419,7 @@ function habReport_(me, r, photo) {
   var lock = LockService.getScriptLock(); lock.waitLock(20000);
   try {
     var sh = habRepSheet_(), now = new Date();
-    var id = 'S' + Utilities.formatDate(now, 'Asia/Ulaanbaatar', 'yyMMdd') + '-' + sh.getLastRow();
+    var id = nextId_(sh, 'S' + Utilities.formatDate(now, 'Asia/Ulaanbaatar', 'yyMMdd') + '-');
     var photoId = savePhoto_(HAB_FOLDER, id + '.jpg', photo);
     sh.appendRow([id, now, me.name, String(r.proj || ''), r.type, String(r.where || '').trim(), locStr_(r.loc), String(r.desc).trim(), photoId, HAB_ST[0], '', '', '']);
   } finally { lock.releaseLock(); }

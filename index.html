@@ -371,6 +371,7 @@ function demo(b){
     case "status": { if(!boss) return deny; const r=D.reqs.find(x=>x.id===b.id); if(!r) return {error:"bad",message:"Олдсонгүй"};
       if(b.status===ST.PAID&&!b.photo&&r.bank!=="Касс") return {error:"bad",message:"Гүйлгээний баримтын зургийг оруулна уу"};
       r.status=b.status; r.decided=me.name; if(b.status===ST.PAID){ r.paid=nowS(); if(b.photo){ store.set("aas_dpp_"+r.id,b.photo); r.payphoto="demo"; } } if(b.note) r.note=b.note; save(); return {req:r}; }
+    case "reclass": { if(!boss) return deny; const out=[]; for(const r of D.reqs) if((b.ids||[]).includes(r.id)){ const ch=[]; if(b.proj&&b.proj!==r.proj){ ch.push(r.proj+" → "+b.proj); r.proj=b.proj; } if(b.cat&&b.cat!==r.cat){ ch.push(r.cat+" → "+b.cat); r.cat=b.cat; } if(ch.length) r.note=(r.note?r.note+" · ":"")+"Засав: "+ch.join(", ")+" ("+me.name+")"; out.push(r); } save(); return {reqs:out}; }
     case "photo": return {data:store.get("aas_dph_"+b.id)||""};
     case "payphoto": return {data:store.get("aas_dpp_"+b.id)||""};
     case "dashboard": { const pmV=me.role==="Төслийн удирдагч"&&!!me.fin; if(!boss&&!pmV) return deny; return {projects:D.projects.filter(p=>boss||(p.code!==GEN&&!!me.projects&&me.projects.includes(p.code))).map(p=>{ const s={ok:{n:0,sum:0},paid:{n:0,sum:0},wait:{n:0,sum:0},no:{n:0,sum:0},cats:{},vatSum:0,vatN:0,eboSum:0,eboN:0};
@@ -659,28 +660,45 @@ function render(){
 }
 const demoBanner=()=>MODE==="demo"?`<div class="banner">Демо: жишээ өгөгдөл. Утас / PIN: Эрдэнэсанаа 99110001 / 20262026, Сараа (нягтлан) 99110002 / 55667788, Бат 99110003 / 135790, Дорж 99110004 / 246802, Ганаа (ХАБ инженер) 99110005 / 13572468, Болд (төслийн удирдагч) 99110006 / 24681357, Оюун (хүний нөөц) 99110007 / 97531864, Цэцэг (тогооч) 99110008 / 864209.</div>`:"";
 
-function tabList(){ const L={wait:r=>r.status===ST.WAIT&&(isBoss()||r.by!==S.user.name),pay:r=>r.status===ST.OK,all:()=>true,mine:r=>r.by===S.user.name}[S.tab]||(()=>true); return S.reqs.filter(L); }
+function tabBase(){ const L={wait:r=>r.status===ST.WAIT&&(isBoss()||r.by!==S.user.name),pay:r=>r.status===ST.OK,all:()=>true,mine:r=>r.by===S.user.name}[S.tab]||(()=>true); return S.reqs.filter(L); }
+function tabList(){ const b=tabBase(); return S.rproj?b.filter(r=>r.proj===S.rproj):b; }
+// Нягтлан, захирал: төслөөр шүүх (ж: «Ерөнхий» гэж буруу илгээсэн хүсэлтүүдийг олох)
+function projChips(base){ if(!isBoss()) return ""; const by={}; for(const r of base) by[r.proj]=(by[r.proj]||0)+1;
+  const ps=Object.keys(by).sort((a,b)=>(b===GEN)-(a===GEN)||a.localeCompare(b)); if(S.rproj&&!by[S.rproj]) S.rproj=null; if(ps.length<2&&!S.rproj) return "";
+  return `<div class="chips" style="flex-wrap:wrap">${[["","Бүх төсөл",base.length],...ps.map(p=>[p,pLabel(p),by[p]])].map(([k,l,n])=>`<button data-rproj="${esc(k)}" aria-pressed="${(S.rproj||"")===k}">${esc(l)} · ${n}</button>`).join("")}</div>`; }
+function projOpts(sel){ const L=(S.meta?.projects||[]).map(p=>[p[0],p[1]]); if(!L.some(p=>p[0]===GEN)) L.unshift([GEN,"Компанийн ерөнхий"]); if(sel&&!L.some(p=>p[0]===sel)) L.push([sel,sel]);
+  return L.map(([c,n])=>`<option value="${esc(c)}"${c===sel?" selected":""}>${c===GEN?"🏢 Ерөнхий (төсөлд хамаарахгүй)":esc(c)+(n&&n!==c?" — "+esc(n):"")}</option>`).join(""); }
+function catOpts(sel){ const L=(S.meta?.categories||[]).map(c=>[c[0],c[1]]); if(sel&&!L.some(c=>c[0]===sel)) L.push([sel,sel]);
+  return L.map(([c,n])=>`<option value="${esc(c)}"${c===sel?" selected":""}>${esc(n||c)}</option>`).join(""); }
+function bulkBar(list){ const n=S.bulk.size;
+  return `<div class="card form"><div style="font-weight:600">🏷 Олон хүсэлтийн төсөл, ангиллыг засах</div><div class="small muted">Доорх жагсаалтаас засах хүсэлтүүдээ дарж сонгоно уу.</div>
+    <div class="row2"><label class="f">Шинэ төсөл<select id="bk_proj"><option value="">— өөрчлөхгүй —</option>${projOpts(S.bulkP)}</select></label>
+    <label class="f">Шинэ ангилал<select id="bk_cat"><option value="">— өөрчлөхгүй —</option>${catOpts(S.bulkC)}</select></label></div>
+    <div class="actions"><button data-bulk="all">Бүгдийг сонгох (${list.length})</button><button data-bulk="clear">Сонголт арилгах</button><button data-bulk="off">Болих</button></div>
+    <button class="primary big" data-bulk="save"${n?"":" disabled"}>Сонгосон ${n} хүсэлтийг хадгалах</button></div>`; }
+function mergeReqs(list){ for(const x of list||[]){ const i=S.reqs.findIndex(y=>y.id===x.id); if(i>=0) S.reqs[i]=x; } S.dash=null; S.loans=null; saveCache(); }
 const catNm=c=>(S.meta?.categories||[]).find(x=>x[0]===c)?.[1]||c;
 function catChips(base){ const by={}; for(const r of base){ const c=r.cat||"Бусад"; (by[c]=by[c]||{n:0,sum:0}).n++; by[c].sum+=+r.amount||0; }
   const cats=Object.entries(by).sort((a,b)=>b[1].sum-a[1].sum); if(S.rcat&&!by[S.rcat]) S.rcat=null; if(cats.length<2&&!S.rcat) return "";
   const tot=base.reduce((a,r)=>a+(+r.amount||0),0), b=(k,l,n,sum)=>`<button data-rcat="${esc(k)}" aria-pressed="${(S.rcat||"")===k}" style="text-align:left"><span>${esc(l)} · ${n}</span><br><b style="font-size:13px">${fmt(sum)} ₮</b></button>`;
   return `<div class="chips" style="flex-wrap:wrap">${b("","Бүгд",base.length,tot)}${cats.map(([c,x])=>b(c,catNm(c),x.n,x.sum)).join("")}</div>`; }
 function renderList(m){
-  const base=tabList(), list=S.rcat?base.filter(r=>(r.cat||"Бусад")===S.rcat):base, lsum=list.reduce((a,r)=>a+(+r.amount||0),0);
+  const pbase=tabBase(), pch=projChips(pbase), base=tabList(), list=S.rcat?base.filter(r=>(r.cat||"Бусад")===S.rcat):base, lsum=list.reduce((a,r)=>a+(+r.amount||0),0);
   const headings={wait:"Батлах хүсэлт",pay:"Зөвшөөрсөн, төлөх",all:"Бүх хүсэлт",mine:"Миний илгээсэн хүсэлт"};
   let h=demoBanner();
   if(isBoss()){ const pend=S.reqs.filter(r=>r.status===ST.WAIT).length, topay=S.reqs.filter(r=>r.status===ST.OK).length;
     h+=`<div class="seg"><button data-tab="wait" aria-pressed="${S.tab==="wait"}">⏳ Батлах${pend?` (${pend})`:""}</button><button data-tab="pay" aria-pressed="${S.tab==="pay"}">₮ Төлөх${topay?` (${topay})`:""}</button><button data-tab="all" aria-pressed="${S.tab==="all"}">☰ Бүгд</button></div>`; }
   if(S.tab==="all"||(S.tab==="mine"&&!isBoss()&&S.canReq!==false)) h+=`<button class="primary big" data-go="new">＋ Шинэ хүсэлт илгээх</button>`;
-  h+=catChips(base);
-  h+=`<div class="urow" style="padding:2px 2px 0"><div class="nm small muted">${headings[S.tab]}${S.rcat?` · ${esc(catNm(S.rcat))}`:""} · ${list.length} · <b>${fmt(lsum)} ₮</b></div>${list.length?`<button data-xl="xlsx">⬇ Excel</button><button data-xl="pdf">⬇ PDF</button>`:""}</div>`;
+  h+=pch+catChips(base);
+  h+=`<div class="urow" style="padding:2px 2px 0"><div class="nm small muted">${headings[S.tab]}${S.rproj?` · ${esc(pLabel(S.rproj))}`:""}${S.rcat?` · ${esc(catNm(S.rcat))}`:""} · ${list.length} · <b>${fmt(lsum)} ₮</b></div>${list.length?`<button data-xl="xlsx">⬇ Excel</button><button data-xl="pdf">⬇ PDF</button>`:""}</div>`;
+  if(isBoss()&&S.tab!=="mine"&&list.length) h+=S.bulk?bulkBar(list):`<button data-bulk="on">🏷 Төсөл, ангиллыг олноор засах</button>`;
   h+=list.length?list.map(card).join(""):`<div class="card empty">${S.tab==="wait"?"Батлах хүсэлт алга.":S.tab==="pay"?"Төлөх хүсэлт алга.":"Хүсэлт алга. “Шинэ хүсэлт” дээр дарж эхний хүсэлтээ илгээнэ үү."}</div>`;
   m.innerHTML=h;
 }
 function locTag(r){ if(String(r.id).indexOf("GAZ-")===0) return ""; const i=locInfo(r); if(!i.l) return `<span class="tag" style="background:var(--warn-soft);color:var(--warn)">📍 байршилгүй</span>`; return i.far?`<span class="tag" style="background:var(--bad-soft);color:var(--bad)">⚠ ${Math.round(i.km)} км хол</span>`:""; }
-function card(r){
-  return `<button class="card req" data-open="${esc(r.id)}" style="text-align:left;display:flex;width:100%">
-    <div class="top" style="width:100%"><div class="what">${esc(r.what)}${r.qty?` <span class="muted" style="font-weight:400">· ${esc(r.qty)}</span>`:""}</div><div class="amt">${fmt(r.amount)} ₮</div></div>
+function card(r){ const pk=S.bulk&&isBoss(), on=pk&&S.bulk.has(r.id);
+  return `<button class="card req" ${pk?`data-pick="${esc(r.id)}" aria-pressed="${on}"`:`data-open="${esc(r.id)}"`} style="text-align:left;display:flex;width:100%${on?";outline:2px solid var(--accent);outline-offset:-2px":""}">
+    <div class="top" style="width:100%"><div class="what">${pk?(on?"☑ ":"☐ "):""}${esc(r.what)}${r.qty?` <span class="muted" style="font-weight:400">· ${esc(r.qty)}</span>`:""}</div><div class="amt">${fmt(r.amount)} ₮</div></div>
     <div class="tags" style="width:100%"><span class="tag">${esc(r.proj)}</span><span class="tag">${esc(r.cat)}</span>${r.bank==="Касс"?`<span class="tag">💵 Касс</span>`:""}${r.vat?`<span class="tag">${RTL[rtOf(r)]}</span>`:""}${isBoss()?locTag(r):""}${stTag(r.status)}</div>
     <div class="meta">${esc(r.payee)} · ${esc(r.date)}${isBoss()||isPM()?` · ${esc(r.by)}`:""}</div></button>`;
 }
@@ -901,6 +919,9 @@ function renderDetail(m,r){
   if(isBoss()){
     if(r.status===ST.OK) h+=`<div class="card form"><div class="small muted">Банкны апп-аар шилжүүлсний дараа дарна уу.</div>${payIn()}<button class="primary big" data-st="${ST.PAID}">Төлсөн гэж тэмдэглэх</button></div>`;
   }
+  if(isBoss()&&String(r.id).indexOf("GAZ-")!==0) h+=`<div class="card form"><div style="font-weight:600">🏷 Төсөл, ангилал засах</div>
+    <div class="row2"><label class="f">Төсөл<select id="rc_proj">${projOpts(r.proj)}</select></label><label class="f">Ангилал<select id="rc_cat">${catOpts(r.cat)}</select></label></div>
+    <button data-reclass="${esc(r.id)}">Хадгалах</button><div class="small muted">Ажилтан буруу төсөл (жишээ нь «Ерөнхий») эсвэл ангилал сонгосон бол засна. Зөвшөөрсөн, төлсөн хүсэлтэд ч болно — төслийн тайлан шинэчлэгдэнэ.</div></div>`;
   if(isDir()) h+=`<div class="card form" style="margin-top:14px">${S.reqDel===r.id?`<div class="banner"><b>Энэ хүсэлтийг бүрмөсөн устгах уу?</b> Тайлан, төслийн зардал, ${r.rtype?"холбогдох зээл, урьдчилгааны бүртгэл, ":""}түүхээс хамт арилж, сэргээх боломжгүй.</div><div class="actions"><button data-reqdelno>Болих</button><button class="danger" data-reqdel="${esc(r.id)}">🗑 Тийм, устгах</button></div>`
     :`<button class="danger" data-reqdel="${esc(r.id)}">🗑 Хүсэлтийг устгах</button><div class="small muted">Зөвхөн захиралд харагдана. Туршилтын болон алдаатай хүсэлтийг устгахад.</div>`}</div>`;
   m.innerHTML=h;
@@ -1949,6 +1970,7 @@ async function crewSave(members,leader,from,errSel){
   }catch(e){ if(errSel&&$(errSel)) showErr(errSel,e.message); else toast(e.message); return false; }
 }
 document.addEventListener("toggle",e=>{ if(e.target.id==="cfBox") S.cfOpen=e.target.open; },true);
+document.addEventListener("change",e=>{ const el=e.target; if(el.id==="bk_proj") S.bulkP=el.value; if(el.id==="bk_cat") S.bulkC=el.value; });
 document.addEventListener("change",async e=>{ const t=e.target;
   if(t.dataset&&t.dataset.cfx!=null){ const s=new Set(S.cfx||[]); t.checked?s.add(t.dataset.cfx):s.delete(t.dataset.cfx); S.cfx=[...s]; return; }
   if(t.dataset&&t.dataset.pcrew!=null){ t.disabled=true; await crewSave([t.dataset.pcrew],t.value,"people"); render(); }
@@ -2995,9 +3017,23 @@ document.addEventListener("click",async e=>{
   const D=t.dataset;
   if(t.id==="logout") return logout();
   if(t.id==="refresh"){ toast("Шинэчилж байна…"); S.users=null; if(S.tab==="assets") S.as=null; if(S.tab==="fuel") S.fuel=null; if(S.tab==="hab") S.hab=null; if(S.tab==="people"){ S.ppl=null; S.meals=null; } if(S.tab==="me") S.my=null; if(S.tab==="kitchen") S.meals=null; if(S.tab==="sched") schedReset(); if(S.tab==="dash") S.loans=null; return load(); }
-  if(D.tab){ S.tab=D.tab; S.detail=S.edit=S.uedit=S.incEdit=null; S.eqEdit=S.ff=S.feq=null; S.habEdit=null; S.pdet=null; S.uedit=null; S.delAsk=null; S.aed=S.aopen=S.aDel=null; render(); scrollTo(0,0); return; }
+  if(D.tab){ S.tab=D.tab; S.bulk=null; S.detail=S.edit=S.uedit=S.incEdit=null; S.eqEdit=S.ff=S.feq=null; S.habEdit=null; S.pdet=null; S.uedit=null; S.delAsk=null; S.aed=S.aopen=S.aDel=null; render(); scrollTo(0,0); return; }
   if(D.go){ S.tab=D.go; render(); scrollTo(0,0); return; }
   if(D.open){ S.detail=D.open; S.payPhoto=null; render(); scrollTo(0,0); return; }
+  if(D.pick){ if(!S.bulk) return; S.bulk.has(D.pick)?S.bulk.delete(D.pick):S.bulk.add(D.pick); const y=scrollY; render(); scrollTo(0,y); return; }
+  if(D.rproj!=null){ S.rproj=D.rproj||null; render(); return; }
+  if(D.bulk){ const k=D.bulk;
+    if(k==="on"){ S.bulk=new Set(); S.bulkP=S.bulkC=""; render(); return; }
+    if(k==="off"){ S.bulk=null; render(); return; }
+    if(k==="clear"){ S.bulk.clear(); render(); return; }
+    if(k==="all"){ const b=tabList(); (S.rcat?b.filter(r=>(r.cat||"Бусад")===S.rcat):b).forEach(r=>S.bulk.add(r.id)); render(); return; }
+    if(k==="save"){ if(!S.bulk.size) return; if(!S.bulkP&&!S.bulkC){ toast("Шинэ төсөл эсвэл ангиллаа сонгоно уу"); $("#bk_proj")?.focus(); return; }
+      t.disabled=true; t.textContent="Хадгалж байна…";
+      try{ const r=await api("reclass",{ids:[...S.bulk],proj:S.bulkP,cat:S.bulkC}); mergeReqs(r.reqs); S.bulk=null; toast(`${(r.reqs||[]).length} хүсэлт засагдлаа`); render(); }
+      catch(err){ t.disabled=false; t.textContent="Дахин оролдох"; toast(err.message); } return; } return; }
+  if(D.reclass){ const p=$("#rc_proj")?.value||"", c=$("#rc_cat")?.value||""; t.disabled=true;
+    try{ const r=await api("reclass",{ids:[D.reclass],proj:p,cat:c}); mergeReqs(r.reqs); toast("Төсөл, ангилал засагдлаа"); render(); }
+    catch(err){ t.disabled=false; toast(err.message); } return; }
   if(t.id==="back"){ S.detail=null; S.payPhoto=null; render(); return; }
   if(D.copy!=null) return copy(D.copy,D.label);
   if(D.dp){ S.dp=D.dp; render(); return; }
@@ -3048,7 +3084,7 @@ document.addEventListener("click",async e=>{
     if(D.st===ST.NO&&!note){ toast("Буцаах шалтгаанаа бичнэ үү"); $("#note").focus(); return; }
     const rq=S.reqs.find(x=>x.id===S.detail);
     if(D.st===ST.PAID&&!S.payPhoto&&rq&&rq.bank!=="Касс"){ toast("Гүйлгээний баримтын зургийг оруулна уу"); $("#pay_photo")?.scrollIntoView({block:"center"}); return; }
-    t.disabled=true; try{ const r=await api("status",{id:S.detail,status:D.st,note,photo:D.st===ST.PAID?(S.payPhoto||""):""}); if(D.st===ST.PAID) S.payPhoto=null; const i=S.reqs.findIndex(x=>x.id===r.req.id); S.reqs[i]=r.req; S.dash=null; toast({[ST.OK]:"Зөвшөөрлөө",[ST.NO]:"Буцаалаа",[ST.PAID]:"Төлсөн гэж тэмдэглэлээ"}[D.st]); if(D.st!==ST.OK) S.detail=null; S.lastPending=S.reqs.filter(r=>r.status===ST.WAIT).length; render(); }catch(err){ toast(err.message); t.disabled=false; } return; }
+    t.disabled=true; try{ const r=await api("status",{id:S.detail,status:D.st,note,photo:D.st===ST.PAID?(S.payPhoto||""):""}); if(D.st===ST.PAID) S.payPhoto=null; const i=S.reqs.findIndex(x=>x.id===r.req.id); S.reqs[i]=r.req; S.dash=null; toast({[ST.OK]:"Зөвшөөрлөө",[ST.NO]:"Буцаалаа",[ST.PAID]:"Төлсөн гэж тэмдэглэлээ"}[D.st]); if(D.st!==ST.OK) S.detail=null; S.lastPending=S.reqs.filter(r=>r.status===ST.WAIT).length; render(); }catch(err){ toast(err.message); t.disabled=false; if(/шийдвэрлэгдсэн|Эхлээд зөвшөөрөх|олдсонгүй/.test(err.message)){ S.detail=null; S.payPhoto=null; load(); } } return; }
   if(t.id==="loadPay"){ t.disabled=true; t.textContent="Ачаалж байна…"; try{ const r=await api("payphoto",{id:S.detail}); $("#payBox").innerHTML=r.data?`<img src="${r.data}" alt="Гүйлгээний баримт">`:`<div class="muted small">Зураг олдсонгүй.</div>`; }catch(err){ toast(err.message); t.disabled=false; } return; }
   if(t.id==="loadPhoto"){ t.disabled=true; t.textContent="Ачаалж байна…"; try{ const r=await api("photo",{id:S.detail}); $("#photoBox").innerHTML=r.data?`<img src="${r.data}" alt="Баримтын зураг">`:`<div class="muted small">Зураг олдсонгүй.</div>`; }catch(err){ toast(err.message); t.disabled=false; } return; }
   if(t.id==="lg_btn"){ const n=$("#lg_name").value.trim(), p=$("#lg_pin").value.trim();
